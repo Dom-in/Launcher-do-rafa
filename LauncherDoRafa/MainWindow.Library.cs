@@ -68,6 +68,7 @@ public partial class MainWindow
             if (LibraryScroll.Offset.Y > 1) SetContinueBig(false);
         };
         InitBannerWheel();
+        BestPortBtn.Click += async (_, _) => { if (_bestPort is { } best) { ShowPortView(); await SwitchVendorAsync(best); } };
         ContinueCard.Transitions = [new Avalonia.Animation.DoubleTransition { Property = HeightProperty, Duration = TimeSpan.FromMilliseconds(220), Easing = new Avalonia.Animation.Easings.CubicEaseOut() }];
 
         LibrarySearch.Watermark = T("Buscar port ou autor");
@@ -323,7 +324,7 @@ public partial class MainWindow
         Turing.Key, Belobug.Key, Larp.Key, Larp.AmdKey, Bogdy.Key, Larp.IceKey, Larp.AlphaKey, Larp.AlphaAmdKey, Larp.VodkaKey,
         Larp.DilihKey, Larp.Sixmoon3Key, Larp.ClancyKey, Larp.Coop4Key, LarpXmem.Key, Larp.GellhornKey, Larp.SherexKey, Revive.Key,
         Larp.VodkaRdnaKey, Larp.WhiskeyKey, Larp.KovakKey, Larp.YotikzKey, Larp.PalmlineKey, Larp.LarpMbKey, Larp.KelvaroqKey, Larp.RadeonCityKey,
-        PengVin.Key,
+        PengVin.Key, Larp.VodkaContKey, Larp.TequilaKey,
     ];
 
     private static int AddedIndex(string port) => Array.IndexOf(PortAddedOrder, port) is >= 0 and var i ? i : int.MaxValue;
@@ -340,11 +341,13 @@ public partial class MainWindow
     {
         // placa sem mesh shaders (RX 580, GTX 10): o Old Wolf é o único feito para ela
         if (NoMeshShaders) return OldWolf.Key;
-        var mine = SuggestedGpu();
+        if (_demoBest is not null) return _demoBest;
+        // com as duas marcas no PC (o vídeo integrado do Ryzen e uma RTX), quem roda o jogo é a RTX
+        var mine = SuggestedGpu() ?? (GpuInfo.Current.Contains("RTX", StringComparison.OrdinalIgnoreCase) ? "nvidia" : null);
         if (mine is null) return null;
         // o VODKA, o Kovak e o sixmoon 3 nas Radeon têm pouco teste: as partidas deles vêm quase todas das NVIDIA, então não são destaque para AMD
         return AllPorts.Where(p => VendorOf(p) == mine || VendorOf(p) == "both")
-            .Where(p => !(mine == "amd" && p is Larp.VodkaKey or Larp.KovakKey or Larp.Sixmoon3Key))
+            .Where(p => !(mine == "amd" && p is Larp.VodkaKey or Larp.VodkaContKey or Larp.TequilaKey or Larp.KovakKey or Larp.Sixmoon3Key))
             .Select(p => (p, h: _portHealth.TryGetValue(p, out var h) ? h : default))
             .Where(x => x.h.Sessions >= 50)
             .OrderBy(x => x.h.Rate).Select(x => x.p).FirstOrDefault();
@@ -424,6 +427,32 @@ public partial class MainWindow
         };
     }
 
+    private string? _bestPort, _demoBest;
+
+    /// <summary>
+    /// O "Melhor para o seu PC" em cima do banner: o RecommendedPort com o quanto ele não cai. Um clique abre o port. Some
+    /// com o banner encolhido (não cabe) e quando ainda não há dados para a placa.
+    /// </summary>
+    private void ShowBestPort(string? port)
+    {
+        _bestPort = port;
+        BestPortBtn.IsVisible = port is not null && _continueBig;
+        if (port is null) return;
+        BestPortText.Text = port == PortKey ? T("Este é o melhor para o seu PC") : F("Melhor para o seu PC: {0}", PortName(port));
+        BestPortRate.IsVisible = _portHealth.TryGetValue(port, out var h) && h.Sessions >= 50;
+        if (BestPortRate.IsVisible) BestPortRate.Text = F("{0}% sem cair", Math.Round(100 * (1 - h.Rate)));
+        ToolTip.SetTip(BestPortBtn, port == OldWolf.Key ? T("O único feito para placas sem mesh shaders, como a sua.")
+            : T("O port que menos cai nas placas da mesma marca da sua, pelas partidas de quem usa o launcher."));
+    }
+
+    /// <summary>O selo do cartão do recomendado, no canto onde os destaques levam o DESTAQUE BR.</summary>
+    private static Border BestPill() => new()
+    {
+        Background = new SolidColorBrush(Color.Parse("#E60B0912")), CornerRadius = new CornerRadius(999), Padding = new Thickness(8, 2),
+        BorderBrush = new SolidColorBrush(Color.Parse("#997CF0BE")), BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Center,
+        Child = new TextBlock { Text = T("PARA O SEU PC"), TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 9, FontWeight = FontWeight.ExtraBold, LetterSpacing = 0.6, Foreground = new SolidColorBrush(Color.Parse("#7CF0BE")) },
+    };
+
     private void BuildLibrary()
     {
         LibraryRow.Children.Clear();
@@ -431,6 +460,7 @@ public partial class MainWindow
         _libCovers.Clear();
         var mine = SuggestedGpu();
         var recommended = RecommendedPort();
+        ShowBestPort(recommended);
         LibraryRow.IsVisible = !ShelvesOn;
         LibraryShelves.IsVisible = ShelvesOn;
         if (ShelvesOn)
@@ -585,6 +615,8 @@ public partial class MainWindow
         var top = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(7, 7, 7, 0) };
         if (featured)
             top.Children.Add(new Border { Child = FeaturedPill(compact: installed), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 6, 0), ClipToBounds = true });
+        else if (recommended)
+            top.Children.Add(new Border { Child = BestPill(), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 6, 0), ClipToBounds = true });
         if (installed)
             corner.Children.Add(new Border
             {
@@ -677,6 +709,7 @@ public partial class MainWindow
         if (_continueBig == big && ContinueCard.Height == (big ? ContinueBigHeight() : ContinueSmall)) return;
         _continueBig = big;
         ContinueCard.Height = big ? ContinueBigHeight() : ContinueSmall;
+        BestPortBtn.IsVisible = big && _bestPort is not null;
     }
 
     private void SizeLibraryCovers()

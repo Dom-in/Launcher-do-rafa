@@ -65,11 +65,12 @@ public static partial class ExtraMods
     /// <summary>
     /// Um mod da lista. Summary, Warning e Keys são textos do Tr. Darner null = só no larp. Requires: os mods que precisam estar
     /// instalados antes (os plugins do VISE, os addons do Kerosene). Vodka: uma receita só para os ports do motor do VODKA
-    /// (VODKA, VODKA RDNA, Sherex AMD, Whiskey), quando o autor manda outro arquivo para eles; null = a do larp. Only: o mod só
+    /// (VODKA, VODKA RDNA, Sherex AMD, Whiskey, Vodka Continued, Tequila), quando o autor manda outro arquivo para eles; null = a do larp. Only: o mod só
     /// serve nestes ports (o que mexe no programa de um port só); null = em todos os que a receita alcança.
     /// </summary>
     public sealed record Mod(string Id, string Name, string Author, string Owner, string Repo, string TagPrefix, string Summary, string Warning,
-                             Recipe Larp, Recipe? Darner, string[] Conflicts, string[]? Requires = null, Recipe? Vodka = null, Func<string, bool>? Only = null)
+                             Recipe Larp, Recipe? Darner, string[] Conflicts, string[]? Requires = null, Recipe? Vodka = null, Func<string, bool>? Only = null,
+                             Func<string, bool>? Gone = null)
     {
         public string Page => Id == Sixm.ModId ? Sixm.Page : $"https://github.com/{Owner}/{Repo}";
         public bool On(string port) => (Only is null || Only(port)) && (!VictoryLike(port) || Darner is not null)
@@ -78,6 +79,8 @@ public static partial class ExtraMods
         public Recipe For(string port) => VictoryLike(port) ? Darner ?? throw new InvalidOperationException(Name)
             : Vodka is not null && TrueKeys.UsesVodkaEngine(port) ? Vodka : Larp;
         public string[] Needs => Requires ?? [];
+        /// <summary>O autor tirou do ar (ou parou de fazer para este port): só aparece para quem já tem, para poder remover.</summary>
+        public bool IsGone(string port) => Gone?.Invoke(port) == true;
     }
 
     private static readonly Step[] ViseSteps =
@@ -131,9 +134,11 @@ public static partial class ExtraMods
     // fora ou não: os dois passos de cada um cobrem os dois jeitos (só um deles acha arquivos).
     private static readonly Recipe ViRadio = InMods(@"^vi_radio\.zip$", "vi_radio.asi",
         "No carro: a estação \"Spotify\" aparece na roda de rádios. O Spotify precisa estar aberto no PC.");
-    private static readonly Recipe Achievements = new(@"^local-achievements-.+\.zip$",
+    // a 6.0.0 mudou de nome (Local Achievements -> Local-Interactive), no repositório e no zip; o "-linux-test" fica de fora.
+    // As fotos dos lugares (local_achievements.pak, 380 MB) são um arquivo à parte, que a pessoa põe se quiser
+    private static readonly Recipe Achievements = new(@"^local-(achievements|interactive)-(?!.*linux).+\.zip$",
         [new("mods/local_achievements.dll", Place.Mods), new("*/mods/local_achievements.dll", Place.Mods)],
-        [(Place.Mods, "local_achievements.dll")], "No jogo: F7 abre a lista (controle: botão Xbox).");
+        [(Place.Mods, "local_achievements.dll")], "No jogo: F7 abre a lista e o mapa (controle: botão Xbox).");
     private static readonly Recipe Modmee = new(@"^ModmeeCharacterEditor-.+\.zip$",
         // desde a 0.37 o zip é o "Universal" do instalador deles: os arquivos do editor em payload\editor\plugins (o resto da
         // payload é a atualização opcional do VISE, que o launcher instala à parte); antes, a pasta plugins na raiz (report #235)
@@ -154,7 +159,7 @@ public static partial class ExtraMods
     // release do autor.
     private static readonly Recipe X3Gps = InMods(@"^x3GPS-v.+\.zip$", "x3GPS.dll", "No jogo: Home abre o menu do GPS.");
     private static readonly Recipe ViPresence = InMods(@"^VI-Presence\.dll$", "VI-Presence.dll", "Sem tecla: com o Discord aberto, aparece no seu perfil.");
-    private static readonly Recipe BetterSettings = InMods(@"^BetterSettings\.dll$", "BetterSettings.dll",
+    private static readonly Recipe BetterSettings = VisePlugin(@"^BetterSettings\.asi$", "BetterSettings.asi",
         "No celular do jogo: o app BSVI, ou Ajustes > Third-party plugins.");
     private static readonly Recipe NoFilter = new(@"^nofilter\.luau$", [new("nofilter.luau", Place.Bin, "scripts")], [(Place.Bin, "scripts/nofilter.luau")],
         "No jogo: U compara a imagem com e sem os filtros.");
@@ -236,8 +241,29 @@ public static partial class ExtraMods
         [new("NativeTransmission.asi", Place.Bin, "plugins"), new("NativeTransmission.ini", Place.Bin, "plugins")], [(Place.Bin, "plugins/NativeTransmission.asi")],
         "No carro: X + B liga o câmbio manual; X sobe e B desce a marcha (teclado: =, [ e ]).");
 
+    // A leva de 31/12/2026 (docs/portwatch-analise-mods-2026-12-31.md): lidos no README e no script de release de cada autor.
+    private static readonly Recipe DriveHud = InMods(@"^evail-drivehud-.+\.zip$", "*/files/drivehud.dll", "No carro: F3 abre o menu (controle: segure R3 e aperte a seta para baixo).");
+    private static readonly Recipe VicePatch = InMods(@"^VicePatch\.zip$", "VicePatch.dll", "No menu de pausa: Mods e Sair do jogo.");
+    // com o VISE instalado, o autor pede o .asi dele (o .dll na "mods" é para quem não tem o VISE; nunca os dois)
+    private static readonly Recipe CopBlips = VisePlugin(@"^VI-CopBlips\.asi$", "VI-CopBlips.asi", "Sem tecla: os pontos aparecem no minimapa.");
+    private static readonly Recipe RealDeath = VisePlugin(@"^RealDeath-.+-windows-x64\.zip$", "RealDeath.asi", "Ao morrer: segure Backspace para pular (controle: B).");
+    // só o "bin" do zip: o Setup.exe que vem junto instala também o VISE, e aqui quem cuida dele é a página
+    private static readonly Recipe ExtendedShops = new(@"^ExtendedShops-\d.*\.zip$",
+        [new("*/bin/plugins/", Place.Bin, "plugins"), new("*/bin/scripts/", Place.Bin, "scripts")], [(Place.Bin, "plugins/ExtendedShops.asi")],
+        "No jogo: Ctrl+M abre o menu (controle: segure R3 e aperte a seta direita).");
+    // sem um ViceHook na "mods" (aqui ele vem no VISE), o autor manda pôr a parte da "mods" dele na plugins. O que a pessoa
+    // compra (homes.ini e os outros) o mod cria nessa pasta: não está no zip, então fica ao atualizar e ao remover
+    private static readonly Recipe ViceLiving = new(@"^ViceLiving\.zip$",
+        [new("mods/ViceLiving.asi", Place.Bin, "plugins"), new("mods/ViceLiving/", Place.Bin, "plugins/ViceLiving"),
+         new("plugins/", Place.Bin, "plugins"), new("scripts/", Place.Bin, "scripts")],
+        [(Place.Bin, "plugins/ViceLiving.asi"), (Place.Bin, "plugins/ViceLivingLink.asi"), (Place.Bin, "scripts/vice_living_phone.luau")],
+        "No celular do jogo: os apps ficam na última página (aperte para baixo depois da última linha). Comece pelo Real Estate.");
+
+    /// <summary>A leva mais nova: na página MODS, cada um fica com o selo NOVO até a pessoa abrir os detalhes dele.</summary>
+    public static readonly string[] NewBatch = ["vice-living", "extended-shops", "drivehud", "vice-patch", "vi-copblips", "real-death"];
+
     /// <summary>Os que chamam o ViceHook.dll do VISE: um VISE instalado antes de o launcher trazer esse arquivo precisa ser atualizado.</summary>
-    private static readonly string[] ViceHookPlugins = ["saved-outfits", "persistent-makeup"];
+    private static readonly string[] ViceHookPlugins = ["saved-outfits", "persistent-makeup", "vice-living"];
 
     public static readonly Mod[] All =
     [
@@ -250,17 +276,15 @@ public static partial class ExtraMods
                 [(Place.Mods, "ViceHook.dll"), (Place.Mods, "Kerosene.asi")],
                 "No jogo: F6 (controle: RB + seta esquerda)."),
             ["vise"]),
-        new("protagonist-swap", "Protagonist Swap", "Sweet Victory", "Sweet-Victory", "protagonist-swap-mod", "alpha-",
+        // a 3.x é um arquivo só, para o VODKA e os do larp; o autor parou de fazer o do Darner (a receita dele fica só para
+        // quem ainda tem o antigo poder conferir e remover)
+        new("protagonist-swap", "Protagonist Swap", "Sweet Victory", "Sweet-Victory", "protagonist-swap-mod", "v",
             "Jogue a história com outro personagem no lugar da Lucia ou do Jason, com o rosto, o corpo e as roupas dele.",
-            "O save fica com as roupas do personagem escolhido. Antes de remover: no menu dele, ponha Mod em OFF, salve, carregue esse save, jogue um pouco com a Lucia e com o Jason e salve de novo.",
-            new(@"^ProtagonistSwapMod-.+\.zip$", [new("for-CNF/winmm.dll", Place.Bin)], [(Place.Bin, "winmm.dll")],
-                "No jogo: F5 (controle: RB + seta direita)."),
+            "O download tem uns 800 MB, por causa da voz da Vicki. O save fica com as roupas do personagem escolhido. Antes de remover: no menu dele, volte a Lucia e o Jason para eles mesmos, salve, carregue esse save e salve de novo.",
+            InMods(@"^protagonist-swap\.dll$", "protagonist-swap.dll", "No jogo: Page Up (controle: RB + seta direita)."),
             new(@"^ProtagonistSwapMod-.+\.zip$", [new("for-Darner/protagonist-swap.dll", Place.Mods)], [(Place.Mods, "protagonist-swap.dll")],
                 "No jogo: F5 (controle: RB + seta direita)."),
-            [],
-            // desde a alpha-2.2 o autor manda um para o VODKA: na pasta mods ao lado do vodka.exe, não como winmm.dll
-            Vodka: new(@"^ProtagonistSwapMod-.+\.zip$", [new("for-VODKA/protagonist-swap.dll", Place.Mods)], [(Place.Mods, "protagonist-swap.dll")],
-                "No jogo: F5 (controle: RB + seta direita).")),
+            [], Gone: VictoryLike),
         new("vise", "VISE", "Letilav", "letilav0", "VISE", "v",
             "Mod menu e carregador de scripts: carros, objetos, roupas, trocar de personagem, armas diferentes, teleportes e câmera livre.", "",
             Vise, Vise, ["kerosene"]),
@@ -269,6 +293,25 @@ public static partial class ExtraMods
             "Vire o Homem-Aranha: lance teias, balance entre os prédios de Vice City e faça acrobacias no ar.",
             "Muda dois arquivos do jogo (anim.rpf e levels.rpf) e guarda os originais, que voltam ao REMOVER. Precisa de 5 GB livres, e a instalação demora alguns minutos. Com ele instalado, a conferência dos arquivos do jogo aponta esses dois como diferentes.",
             Webs, Webs, [], ["vise"]),
+        // ---- a leva de 31/12/2026 (aqui em cima enquanto é novidade)
+        new("vice-living", "Vice Living", "pictoe", "pictoe", "vice-living", "v",
+            "Compre e mobilie casas, monte garagem e negócios e tenha bichos de estimação, tudo pelo celular do jogo.",
+            "É um mod grande, com milhares de fotos: a instalação demora. O dinheiro gasto fica no save. O que você compra fica na pasta do mod, com uma cópia por dia em Documentos\\Vice Living\\backup.",
+            ViceLiving, null, [], ["vise"]),
+        new("extended-shops", "ExtendedShops", "iMex6K", "iMex6K", "ExtendedShops", "v",
+            "As lojas do jogo passam a vender as roupas, cabelos, tatuagens e maquiagens das pessoas da rua, e dá para jogar como outra pessoa.",
+            "Antes de remover: no menu dele, em Styles, use Remove all styles of the mod com o Jason e com a Lucia, e salve. Guarde uma cópia do save antes de usar.",
+            ExtendedShops, null, [], ["vise"]),
+        new("drivehud", "DriveHUD", "evaildev", "evaildev", "DriveHUD", "v",
+            "Velocímetro em quatro estilos, com a rota do GPS ao lado e setas no mundo.", "", DriveHud, null, []),
+        new("vice-patch", "Vice Patch", "HexAbyss", "HexAbyss", "vice-patch", "v",
+            "Põe Sair do jogo no menu de pausa, tira os filtros da imagem e esconde o ponteiro do mouse para quem joga no controle.",
+            "Ele procura versão nova no GitHub do autor quando o jogo abre, e pergunta antes de instalar.", VicePatch, VicePatch, ["native-quit"]),
+        new("vi-copblips", "VI-CopBlips", "IkBrian", "IkBrian", "VI-CopBlips", "v",
+            "Mostra os policiais como pontos no minimapa. O ponto fica vermelho quando aquele policial está vendo você.", "", CopBlips, CopBlips, [], ["vise"]),
+        new("real-death", "RealDeath", "itzdaimy", "itzdaimy", "RealDeath", "v",
+            "Morreu? A ambulância ou o helicóptero vem buscar você e leva para o hospital mais perto.",
+            "Precisa do VISE atualizado.", RealDeath, RealDeath, [], ["vise"]),
         new("menyoo", "Menyoo DX12", "joeplenty", "joeplenty", "menyoo-dx12", "v",
             "Mod menu com co-op próprio, o plano B se o Co-op do launcher falhar com vocês. Também tem carros, dinheiro, primeira pessoa e editor de objetos.",
             "Código fechado, do autor: se algo falhar nele, fale com ele na página do mod. Jogue com o MOD MENU do launcher desligado. No co-op, todos precisam do Menyoo, na mesma versão.",
@@ -281,14 +324,15 @@ public static partial class ExtraMods
             "Mostra o FPS, o tempo de cada quadro e a memória de vídeo num canto da tela, e grava testes de desempenho.", "", ViceMon, ViceMon, []),
         new("larpfpv", "LarpFPV", "Printathan", "Printathan", "LarpFPV", "v",
             "Pilote um drone FPV pela cidade, com a física e a tela do Betaflight. Dá para usar um rádio de drone de verdade.", "",
-            new(@"^LarpFPV-.+\.zip$", [new("Larp/mods/LarpFPV.dll", Place.Mods), new("Larp/mods/LarpFPV/", Place.Mods, "LarpFPV")],
+            new(@"^LarpFPV-(?!source)(?!.*linux).+\.zip$", [new("Larp/mods/LarpFPV.dll", Place.Mods), new("Larp/mods/LarpFPV/", Place.Mods, "LarpFPV")],
                 [(Place.Mods, "LarpFPV.dll"), (Place.Mods, "LarpFPV/libfpv.dll")], "No jogo: F2 decola e volta ao personagem; F4 abre os ajustes do drone."),
             null, ["leonida-fpv"]),
         new("fp-drivecam", "FP DriveCam", "reqlay", "reqlay", "fp-drivecam", "v",
             "Uma câmera de primeira pessoa nova dentro do carro, a DriveCam.", "", DriveCam, DriveCam, []),
-        new("spotify-radio", "Spotify Radio", "Yannam-Builds", "Yannam-Builds", "spotify-radio-kerosene", "v",
+        new("spotify-radio", "ViceWave (Spotify Radio)", "Yannam-Builds", "Yannam-Builds", "ViceWave-VI", "v",
             "A música do seu PC toca no rádio do carro, com a capa e o nome da faixa na tela.", "",
-            InMods(@"^SpotifyRadio-.+\.zip$", "*/SpotifyRadio.asi", "No Kerosene: Addons > Spotify Radio > Enabled. Com o rádio do carro desligado, toca a sua música."),
+            new(@"^ViceWave-.+-Kerosene-Workshop\.zip$", [new("SpotifyRadio.asi", Place.Mods), new("Kerosene/addons/", Place.Mods, "Kerosene/addons")], [(Place.Mods, "SpotifyRadio.asi")],
+                "No Kerosene: Addons > ViceWave > Enabled. Depois escolha a Vice Spotify na roda de rádios do carro."),
             null, ["vi-radio"], ["kerosene"]),
         new("flying-cars", "Flying Cars", "iMex6K", "iMex6K", "FlyingCarsGTAVI", "v",
             "Carros que voam como no truque do San Andreas.", "", FlyingCars, FlyingCars, [], ["vise"]),
@@ -298,7 +342,7 @@ public static partial class ExtraMods
         new("quicksilver", "QuicksilverVI", "ApolloVulpez", "ApolloVulpez", "QuicksilverVI", "v",
             "A supervelocidade do Quicksilver para o Jason e a Lucia: o mundo fica 20 vezes mais lento, e você não.", "", Quicksilver, Quicksilver, [], ["vise"]),
         new("prone-firing", "Prone Firing", "Zyder99", "Zyder99", "worldsmith-prone-firing", "vise-",
-            "Deitar no chão e atirar deitado.", "", Prone, Prone, [], ["vise"]),
+            "Deitar no chão e atirar deitado.", "", Prone, Prone, [], ["vise"], Gone: _ => true),
         new("open-all-interiors", "Open All Interiors", "AvixWinner", "AvixWinner", "open-all-interiors", "v",
             "Abre as portas quando você chega perto, libera 733 interiores da história e deixa usar armas dentro deles.",
             "Use um save separado: ele muda o que a história permite.", OpenInteriors, OpenInteriors, [], ["vise"]),
@@ -308,8 +352,9 @@ public static partial class ExtraMods
             "O seu Spotify vira uma estação de verdade na roda de rádios do carro, com o nome da música e a capa, no volume do jogo.",
             "Ele se atualiza sozinho pelo GitHub do autor quando o jogo abre.",
             ViRadio, ViRadio, ["spotify-radio"]),
-        new("local-achievements", "Local Achievements", "Kindeeer", "Kindeeer", "local-achievements", "v",
-            "Conquistas do jogo no PC: aviso com som quando você desbloqueia uma, e a lista com o progresso. Tudo fica no seu PC.", "",
+        new("local-achievements", "Local-Interactive", "Kindeeer", "Kindeeer", "Local-Interactive", "v",
+            "A lista dos 100%, um mapa com GPS até o que falta e as conquistas do jogo, em português. Tudo fica no seu PC.",
+            "As fotos dos lugares são um arquivo à parte, de uns 380 MB: baixe o local_achievements.pak na página do mod e ponha na pasta mods.",
             Achievements, Achievements, ["meritline", "sumonoir"]),
         new("modmee", "Modmee Character Editor", "Modmee", "Modmee", "modmee-character-editor", "v",
             "Editor de personagem: corpo, rosto, altura e cabelo do Jason, da Lucia ou de outra pessoa, com personagens salvos.", "",
@@ -324,7 +369,7 @@ public static partial class ExtraMods
         new("bsvi", "BetterSettings VI", "Nagatito", "Nagatito", "bsvi", "v",
             "Papel de parede e toque próprios no celular do jogo, com as suas imagens e músicas.",
             "Ele tem um atualizador próprio dentro do app: se você atualizar por lá, a versão sai da que o launcher conferiu.",
-            BetterSettings, null, []),
+            BetterSettings, null, [], ["vise"]), // a 0.5 virou plugin do VISE; ele mesmo traz as imagens e músicas da mods/BSVI
         new("nofilter", "NoFilter", "keiranross", "keiranross", "nofilter", "v",
             "Tira a vinheta escura e o tom amarelo-esverdeado da imagem do jogo.", "", NoFilter, NoFilter, [], ["vise"]),
         new("sorry-officer", "Sorry Officer", "keiranross", "keiranross", "SorryOfficer", "v",
@@ -371,7 +416,7 @@ public static partial class ExtraMods
             "As corridas pagam em dinheiro do jogo, que fica no save.", Taxi, Taxi, [], ["vise"]),
         new("street-scene", "VISE Street Scene", "null-pointer-it", "null-pointer-it", "vise-street-scene", "v",
             "Rachas de rua: desafie outros carros na buzina, aposte, suba de reputação e enfrente o chefe.",
-            "As apostas mexem no dinheiro do jogo, e um racha pode deixar você procurado.", StreetScene, StreetScene, [], ["vise"]),
+            "As apostas mexem no dinheiro do jogo, e um racha pode deixar você procurado.", StreetScene, StreetScene, [], ["vise"], Gone: _ => true),
         new("quicksave", "Rotating Quicksave", "JiggsNephron", "JiggsNephron", "rotating-quicksave", "v",
             "F6 salva na hora, num rodízio de espaços de save, e dá para ligar um salvamento automático a cada 5 minutos.",
             "Ele grava nos espaços de save da história. Os saves que você já tinha ficam protegidos enquanto protect_existing_saves estiver ligado no quicksave_ring.ini.",
@@ -433,7 +478,7 @@ public static partial class ExtraMods
 
     public static readonly string[] Ports =
     [
-        Donnie.Key, Larp.AlphaKey, Larp.AlphaAmdKey, Larp.Key, Larp.AmdKey, Larp.IceKey, Larp.DilihKey, Larp.ClancyKey, Larp.VodkaKey, Larp.SherexKey, Larp.RadeonCityKey, Larp.WhiskeyKey, Larp.VodkaRdnaKey, Larp.KovakKey,
+        Donnie.Key, Larp.AlphaKey, Larp.AlphaAmdKey, Larp.Key, Larp.AmdKey, Larp.IceKey, Larp.DilihKey, Larp.ClancyKey, Larp.VodkaKey, Larp.SherexKey, Larp.RadeonCityKey, Larp.WhiskeyKey, Larp.VodkaContKey, Larp.TequilaKey, Larp.VodkaRdnaKey, Larp.KovakKey,
         Larp.GellhornKey, Larp.Coop4Key, Larp.Sixmoon3Key, MiniVi.Key, Darner.Key, "vamd", JaxeNvidia.Key, "revictory", SandBar.Key, Turing.Key, "sixmoon", Revive.Key,
     ];
     public static bool Supported(string port) => Ports.Contains(port);
@@ -516,7 +561,7 @@ public static partial class ExtraMods
         if (!Larp.Is(port) || !Has(Larp.Of(port).ExeFile)) return null;
         // VODKA, Sherex, sixmoon 3 e Gellhorn: o .exe na raiz do pacote, e a "mods" ao lado dele (o sixmoon 3 também lê a de
         // cima e a dele: a loja de mods dele põe em %LOCALAPPDATA%\sixmoon2\mods)
-        if (port is Larp.VodkaKey or Larp.SherexKey or Larp.RadeonCityKey or Larp.WhiskeyKey or Larp.VodkaRdnaKey or Larp.KovakKey or Larp.Sixmoon3Key or Larp.GellhornKey) return new Folders(bin, Path.Combine(bin, "mods"), bin);
+        if (port is Larp.VodkaKey or Larp.SherexKey or Larp.RadeonCityKey or Larp.WhiskeyKey or Larp.VodkaContKey or Larp.TequilaKey or Larp.VodkaRdnaKey or Larp.KovakKey or Larp.Sixmoon3Key or Larp.GellhornKey) return new Folders(bin, Path.Combine(bin, "mods"), bin);
         // larp, Donnie Alpha, Clancy e 4 Players Co-op: a "mods" ao lado da "bin" (a primeira que eles leem; o carregador do
         // Kerosene procura essa)
         if (!Path.GetFileName(bin).Equals("bin", StringComparison.OrdinalIgnoreCase)) return null;
@@ -555,6 +600,15 @@ public static partial class ExtraMods
             return File.Exists(f.Record) ? JsonSerializer.Deserialize<Dictionary<string, ModRecord>>(File.ReadAllText(f.Record)) ?? [] : [];
         }
         catch (JsonException) { return []; }
+    }
+
+    /// <summary>
+    /// A lista a cada arquivo mexido, para saber desfazer se parar no meio. Num mod de milhares de arquivos (as fotos do Vice
+    /// Living) ela tem megabytes, e gravar a cada um levaria minutos: aí vai de 200 em 200.
+    /// </summary>
+    private static void SaveStep(Folders f, Dictionary<string, ModRecord> all, int count)
+    {
+        if (count < 200 || count % 200 == 0) Save(f, all);
     }
 
     private static void Save(Folders f, Dictionary<string, ModRecord> all)
@@ -691,14 +745,16 @@ public static partial class ExtraMods
                     Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
                     // anota antes de escrever: se falhar no meio, o Remove sabe desfazer
                     record.Files.Add(new FileRecord { Place = place, Path = path, Sha256 = sha, Replaced = replaced });
-                    Save(f, all);
+                    SaveStep(f, all, record.Files.Count);
                     File.Move(temp, dest, overwrite: true);
                 }
+                Save(f, all);
                 if (!Complete(mod, port, f))
                     throw new IOException(Tr.F("Os arquivos do {0} sumiram logo depois de instalar: o antivírus deve ter tirado. O mod não foi instalado.", mod.Name));
             }
             catch
             {
+                Save(f, all); // o Remove lê a lista do disco
                 Remove(mod, f, updating: true); // tira o que entrou pela metade, mesmo com mods que usam este instalados
                 throw;
             }
@@ -735,6 +791,7 @@ public static partial class ExtraMods
         // da frente para trás, gravando a cada um: se um arquivo estiver preso, o que falta continua anotado
         foreach (var file in record.Files.ToList())
         {
+            SaveStep(f, all, record.Files.Count);
             var dest = Inside(f.Of(file.Place), file.Path);
             // desligado: os arquivos dele estão guardados, e o que está no lugar é o que havia antes (não é do mod)
             if (record.Off)
@@ -752,7 +809,6 @@ public static partial class ExtraMods
                      && !Directory.EnumerateFileSystemEntries(d).Any(); d = Path.GetDirectoryName(d)) Directory.Delete(d);
             }
             record.Files.Remove(file);
-            Save(f, all);
         }
         all.Remove(mod.Id);
         Save(f, all);
@@ -821,8 +877,8 @@ public static partial class ExtraMods
                 if (File.Exists(dest + BackupSuffix)) File.Delete(dest);
                 else File.Move(dest, dest + BackupSuffix);
             }
-            file.Replaced = File.Exists(dest + BackupSuffix);
-            Save(f, all);
+            var replaced = File.Exists(dest + BackupSuffix);
+            if (replaced != file.Replaced) { file.Replaced = replaced; Save(f, all); }
             Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
             File.Move(stash, dest, overwrite: true);
         }
@@ -931,6 +987,7 @@ public static partial class ExtraMods
     /// <summary>Um arquivo de configuração, que a pessoa pode ter mexido.</summary>
     /// <summary>O que a pessoa mexe e fica ao atualizar e ao remover: os .ini, a lista de links do Custom Radio e os ajustes do Taxi Leonida.</summary>
     private static bool IsConfig(string path) => path.EndsWith(".ini", StringComparison.OrdinalIgnoreCase)
+        || path.Equals("plugins/ViceLiving/models-own.txt", StringComparison.OrdinalIgnoreCase)
         || path.Equals("plugins/gta6-custom-radio/youtube.txt", StringComparison.OrdinalIgnoreCase)
         || path.Equals("plugins/saved_outfits.txt", StringComparison.OrdinalIgnoreCase)
         || path.Equals("plugins/trunk_outfits.txt", StringComparison.OrdinalIgnoreCase)

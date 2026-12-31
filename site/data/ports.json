@@ -154,6 +154,42 @@
   "aka": "VODKA AMD"
  },
  {
+  "key": "vodkacont",
+  "pw": "ClemEsBot1/vodka-continued",
+  "name": "Vodka Continued",
+  "by": "ClemEsBot1",
+  "url": "https://git.gtahub.st/ClemEsBot1/vodka-continued",
+  "vendor": "nvidia",
+  "tags": [
+   "NVIDIA RTX",
+   "DLSS",
+   "Frame Gen",
+   "Ultrawide"
+  ],
+  "desc": "A continuação do VODKA, mantida pelo ClemEsBot1 depois que o autor original parou: menos memória, menos travadas e correções de imagem, com DLSS e geração de quadros. Nas Radeon ainda é experimental.",
+  "color": "#FF8E6E",
+  "status": "novo",
+  "group": "main"
+ },
+ {
+  "key": "tequila",
+  "pw": "recompdev/tequila",
+  "name": "Tequila",
+  "by": "recompdev",
+  "url": "https://github.com/recompdev/tequila",
+  "vendor": "nvidia",
+  "tags": [
+   "NVIDIA RTX",
+   "DLSS",
+   "Frame Gen",
+   "Ray tracing"
+  ],
+  "desc": "Outro port feito sobre o VODKA, do recompdev: ray tracing no máximo, DLSS com Ray Reconstruction e geração de quadros, com menos cintilação. Feito para NVIDIA RTX; nas Radeon e Intel Arc ainda é teste.",
+  "color": "#A8D948",
+  "status": "novo",
+  "group": "main"
+ },
+ {
   "key": "whiskey",
   "name": "Whiskey",
   "by": "nerofrizzy",

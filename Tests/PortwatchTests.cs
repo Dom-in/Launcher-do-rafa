@@ -183,9 +183,10 @@ static class PortwatchTests
             ("VISE-x/plugins/vise-mnk.asi", "1"), ("VISE-x/plugins/hello.asi", "1"), ("VISE-x/scripts/lib/a.luau", "1"), ("VISE-x/profiles/p.json", "1"), ("VISE-x/Install-VISE.cmd", "x"));
         Throws(() => ExtraMods.Install(vise, Larp.Key, f, vz, "v1"), check, "VISE and Kerosene cannot be installed together");
 
-        // o zip do Protagonist Swap vem com barras do Windows
-        ExtraMods.Install(swap, Larp.Key, f, Zip(Path.Combine(game, "s.zip"), ("for-CNF\\winmm.dll", "swap"), ("for-Darner\\protagonist-swap.dll", "d"), ("source\\x.rs", "x")), "alpha-2.0");
-        check(File.ReadAllText(At("bin/winmm.dll")) == "swap" && !File.Exists(At("bin/x.rs")), "Protagonist Swap is one file");
+        // o Protagonist Swap 3 é um arquivo só, sem zip
+        var swapDll = Path.Combine(game, "protagonist-swap.dll"); File.WriteAllText(swapDll, "swap");
+        ExtraMods.Install(swap, Larp.Key, f, swapDll, "v3.1.1");
+        check(File.ReadAllText(At("mods/protagonist-swap.dll")) == "swap", "Protagonist Swap is one file");
         ExtraMods.Remove(swap, f);
         ExtraMods.Remove(kerosene, f);
         check(Tree().SequenceEqual(before.Append("mods/Kerosene/settings.txt").Order()), "Removing leaves the folder as it was: " + string.Join(", ", Tree()));
@@ -298,6 +299,44 @@ static class PortwatchTests
               && M("wheel").On(Larp.VodkaKey) && !M("wheel").On(Larp.AmdKey), "Rotating Quicksave and the wheel mod are VODKA only");
         check(M("heavy-weight").On(Larp.Key) && M("heavy-weight").On(Darner.Key) && !M("heavy-weight").On(Larp.VodkaKey) && M("meritline").On(Larp.VodkaKey) && !M("meritline").On(Darner.Key),
             "Heavy Weight goes where Kerosene goes; Meritline on the larp family");
+
+        // o sixmoon 8 na lista de aplicativos do Windows: só da 8 em diante e com o programa no lugar
+        var six = Path.Combine(game, "six8"); Directory.CreateDirectory(Path.Combine(six, "bin")); File.WriteAllText(Path.Combine(six, "bin", "sixmoon.exe"), "x");
+        check(Sixmoon8.Entry("sixmoon 8", "8.0.1", six) is { Version: "8.0.1" } && Sixmoon8.Entry("sixmoon 10", "10.0.0", six) is not null && Sixmoon8.Entry("sixmoon 7", "7.9.1", six) is null
+              && Sixmoon8.Entry("outro", "8.0.0", six) is null && Sixmoon8.Entry("sixmoon 8", null, six) is null && Sixmoon8.Entry("sixmoon 8", "8.0.0", six + "x") is null, "sixmoon 8: found in Windows' list, never 7");
+        // a leva de 31/12: o formato de cada zip, pelo script de release do autor
+        string AssetOf(string id) => M(id).Larp.Asset;
+        bool Takes(string id, string asset) => System.Text.RegularExpressions.Regex.IsMatch(asset, AssetOf(id), System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        check(Takes("local-achievements", "local-interactive-6.0.0.zip") && Takes("local-achievements", "local-achievements-5.1.0.zip") && !Takes("local-achievements", "local-interactive-6.0.0-linux-test.zip"),
+            "Local-Interactive: the renamed zip, and never the Linux one");
+        check(Takes("extended-shops", "ExtendedShops-1.3.5.zip") && !Takes("extended-shops", "ExtendedShops-Setup-1.3.5.exe") && Takes("vice-living", "ViceLiving.zip") && !Takes("vice-living", "ViceLiving-ReVIve-loader.zip")
+              && Takes("vi-copblips", "VI-CopBlips.asi") && Takes("larpfpv", "LarpFPV-v0.17.0-Windows-Larp-Vodka-x64.zip") && !Takes("larpfpv", "LarpFPV-v0.17.0-Linux-PengVIn-x86_64.zip")
+              && Takes("spotify-radio", "ViceWave-2.1.0-Kerosene-Workshop.zip") && !Takes("spotify-radio", "ViceWave-2.1.0-win64.zip") && Takes("bsvi", "BetterSettings.asi") && !Takes("larpfpv", "LarpFPV-source-v0.17.0.zip") && !Takes("vi-copblips", "VI-CopBlips.dll"), "31/12 batch: the right file of each release");
+        ExtraMods.Install(M("drivehud"), Larp.Key, f, Zip(Path.Combine(game, "dh.zip"), ("evail-drivehud-3.0.0/install.cmd", "x"), ("evail-drivehud-3.0.0/files/drivehud.dll", "d"), ("evail-drivehud-3.0.0/files/setup.ps1", "x")), "v3.0.0");
+        ExtraMods.Install(M("extended-shops"), Larp.Key, f, Zip(Path.Combine(game, "es.zip"), ("ExtendedShops-1.3.5/bin/plugins/ExtendedShops.asi", "e"), ("ExtendedShops-1.3.5/bin/plugins/ExtendedShops/logo.png", "l"),
+            ("ExtendedShops-1.3.5/bin/scripts/ExtendedShops_pause_icon.luau", "s"), ("ExtendedShops-1.3.5/ExtendedShops-Setup-1.3.5.exe", "x"), ("ExtendedShops-1.3.5/README.md", "x")), "v1.3.5");
+        check(File.Exists(At("mods/drivehud.dll")) && File.Exists(At("bin/plugins/ExtendedShops/logo.png")) && File.Exists(At("bin/scripts/ExtendedShops_pause_icon.luau"))
+              && !Tree().Any(p => p.EndsWith(".cmd") || p.EndsWith(".ps1") || p.EndsWith("Setup-1.3.5.exe")), "DriveHUD and ExtendedShops: only what the game loads");
+        // o Vice Living: muita foto (a lista vai aos poucos), e o que a pessoa comprou fica ao atualizar e ao remover
+        (string, string)[] Living(string v) => [("Install.cmd", "x"), ("mods/ViceLiving.asi", v), ("mods/ViceLiving/models-own.txt", "vazio"), ("plugins/ViceLivingLink.asi", v),
+            ("scripts/vice_living_phone.luau", v), .. Enumerable.Range(0, 450).Select(i => ($"mods/ViceLiving/phone/p{i}.jpg", v + i))];
+        var hook = File.Exists(At("bin/ViceHook.dll"));
+        if (!hook) File.WriteAllText(At("bin/ViceHook.dll"), "ponte");
+        ExtraMods.Install(M("vice-living"), Larp.Key, f, Zip(Path.Combine(game, "vl1.zip"), Living("a")), "v1.27");
+        File.WriteAllText(At("bin/plugins/ViceLiving/homes.ini"), "minha casa");
+        File.WriteAllText(At("bin/plugins/ViceLiving/models-own.txt"), "meus modelos");
+        ExtraMods.Install(M("vice-living"), Larp.Key, f, Zip(Path.Combine(game, "vl2.zip"), Living("b")), "v1.28");
+        check(File.ReadAllText(At("bin/plugins/ViceLiving/phone/p449.jpg")) == "b449" && File.ReadAllText(At("bin/plugins/ViceLiving/homes.ini")) == "minha casa" && File.ReadAllText(At("bin/plugins/ViceLiving/models-own.txt")) == "meus modelos"
+              && ExtraMods.Installed(f)["vice-living"] is { Version: "v1.28", Files.Count: >= 453 }, "Vice Living: updated, and the player's homes stay");
+        ExtraMods.SetEnabled("vice-living", f, false);
+        check(!File.Exists(At("bin/plugins/ViceLiving.asi")) && File.Exists(At("bin/plugins/ViceLiving/homes.ini")), "Vice Living off: the homes stay where they are");
+        ExtraMods.SetEnabled("vice-living", f, true);
+        check(File.Exists(At("bin/plugins/ViceLiving/phone/p0.jpg")) && ExtraMods.Complete(M("vice-living"), Larp.Key, f), "Vice Living back on");
+        foreach (var id in new[] { "vice-living", "extended-shops", "drivehud" }) ExtraMods.Remove(M(id), f);
+        check(!File.Exists(At("bin/plugins/ViceLiving/phone/p449.jpg")) && File.Exists(At("bin/plugins/ViceLiving/homes.ini")) && !File.Exists(At("mods/drivehud.dll")), "Removed: only what the player made is left");
+        Directory.Delete(At("bin/plugins/ViceLiving"), true);
+        if (!hook) File.Delete(At("bin/ViceHook.dll"));
+        check(ExtraMods.NewBatch.All(id => ExtraMods.All.Any(m => m.Id == id) && ExtraMods.About(id) is { Length: > 0 } && ExtraMods.CategoriesOf(id)[0] != "outros"), "The NEW badge: every mod of the batch is in the list, with its text and tab");
 
         // importar: um zip com a pasta de fora, e um .asi solto
         var iz = Zip(Path.Combine(game, "Meu Mod 1.0.zip"), ("MeuMod/README.md", "x"), ("MeuMod/Install.cmd", "x"), ("MeuMod/tool.exe", "x"), ("MeuMod/source/a.cpp", "x"),
@@ -793,6 +832,50 @@ static class PortwatchTests
               && !wkp.Environment.ContainsKey("LARP_RT") && wkp.Environment["NO_COLOR"] == "1", "Whiskey: opens like the VODKA");
         var wksrc = PortSource.Whiskey(new Config());
         check(wksrc.MirrorOnly && wksrc.SubDir == "whiskey" && wksrc.ExeName == "whiskey.exe" && wksrc.MirrorPrefix == "whiskey-", "Whiskey: installs from its own backups");
+
+        // Vodka Continued (ClemEsBot1/vodka-continued): a continuação do VODKA, vodka-continued.exe na raiz, tudo o mais do VODKA
+        var vc = Larp.Of(Larp.VodkaContKey);
+        check(Larp.Is(Larp.VodkaContKey) && vc == Larp.VodkaContPort && vc.Vodka && vc.Continued && vc.Nvidia && !vc.Whiskey && !vc.VodkaRdna && vc.ExeFile == "vodka-continued.exe"
+              && Path.GetFileName(vc.DefaultHome) == "vodka-continued" && vc.Options == Larp.VodkaOptions && TrueKeys.UsesVodkaEngine(Larp.VodkaContKey),
+              "Vodka Continued: its own port on the VODKA engine, vodka-continued.exe, %LOCALAPPDATA%\\vodka-continued, all of VODKA's options");
+        var vcexe = Path.Combine(game, "vodka-continued", "vodka-continued.exe");
+        Put(game, "vodka-continued/vodka-continued.exe", "x");
+        Put(game, "vodka-continued/native/vodka-native.exe", "x");
+        check(vc.Exe(game, null) == vcexe && Larp.VodkaPort.Exe(game, null) != vcexe, "Vodka Continued: finds its own program (Legacy renderer), and VODKA does not take it");
+        var vcp = vc.PlayInfo(vcexe, game, new Dictionary<string, string> { ["LP_KBM"] = "own", ["LP_ANISO"] = "0" });
+        check(vcp.ArgumentList[0] == "run" && vcp.ArgumentList.Contains("--execute") && vcp.Environment["LARP_DATA_DIR"] == vc.DataDir && vcp.Environment["LARP_MNK"] == "1"
+              && vcp.Environment["NO_COLOR"] == "1", "Vodka Continued: opens like the VODKA, with its own data folder");
+        var vcset = new Settings();
+        vcset.SetInstalled(game, new InstallRecord(), Larp.VodkaContKey);
+        check(!ReferenceEquals(vc.Store(vcset), Larp.VodkaPort.Store(vcset)) && vcset.InstalledFor(game, Larp.VodkaContKey) is not null && vcset.InstalledFor(game, Larp.VodkaKey) is null, "Vodka Continued: its choices and installs are not VODKA's");
+        var vcsrc = PortSource.VodkaCont(new Config());
+        check(vcsrc.MirrorOnly && vcsrc.SubDir == "vodka-continued" && vcsrc.ExeName == "vodka-continued.exe" && vcsrc.MirrorPrefix == "vodkacont-"
+              && !vcsrc.MirrorPrefix.StartsWith(PortSource.Vodka(new Config()).MirrorPrefix), "Vodka Continued: installs from its own backups, never mixed with VODKA's");
+        check(ErrorReports.ForPort(Larp.VodkaContKey, "AMD Radeon RX 7800 XT 32.0.1", "larp: unhandled exception 0xc0000005", null) is { Code: "vodkacont_radeon", PortTarget: Larp.SherexKey }
+              && ErrorReports.ForPort(Larp.VodkaContKey, "NVIDIA GeForce RTX 4070 32.0.1", "larp: unhandled exception 0xc0000005", null) is null, "Vodka Continued: a crash on a Radeon points to Sherex");
+
+        // Tequila (recompdev/tequila): fork do VODKA, tequila.exe na raiz, a versão clássica, sem as linhas que ele não lê
+        var tq = Larp.Of(Larp.TequilaKey);
+        check(Larp.Is(Larp.TequilaKey) && tq == Larp.TequilaPort && tq.Vodka && tq.Tequila && tq.Nvidia && !tq.Continued && !tq.VodkaRdna && tq.ExeFile == "tequila.exe"
+              && Path.GetFileName(tq.DefaultHome) == "tequila" && TrueKeys.UsesVodkaEngine(Larp.TequilaKey), "Tequila: its own port on the VODKA engine, tequila.exe, %LOCALAPPDATA%\\tequila");
+        check(tq.Options == Larp.TequilaOptions && Larp.NotInTequila.All(x => Larp.VodkaOptions.Any(o => o.Var == x) && tq.Options.All(o => o.Var != x))
+              && tq.Options.Any(o => o.Var == "LP_NR") && tq.Options.Any(o => o.Var == "LP_FRAMEGEN"), "Tequila: VODKA's options without the lines it does not read");
+        var tqexe = Path.Combine(game, "tequila", "tequila.exe");
+        Put(game, "tequila/tequila.exe", "x");
+        Put(game, "tequila/native/tequila-native.exe", "x");
+        check(tq.Exe(game, null) == tqexe && Larp.VodkaPort.Exe(game, null) != tqexe, "Tequila: finds its own program, and VODKA does not take it");
+        var tqp = tq.PlayInfo(tqexe, game, new Dictionary<string, string> { ["LP_YELLOW"] = "50", ["LP_KBM"] = "own" });
+        check(tqp.ArgumentList[0] == "run" && tqp.ArgumentList.Contains("--execute") && tqp.Environment["LARP_DATA_DIR"] == tq.DataDir && tqp.Environment["LARP_MNK"] == "1"
+              && tqp.Environment["LARP_ENGINE"] == "classic" && !tqp.Environment.ContainsKey("LARP_COLOR_FILTER"), "Tequila: opens the classic version, with its own data folder and without the variables it does not read");
+        check(!vcp.Environment.ContainsKey("LARP_ENGINE"), "Vodka Continued: LARP_ENGINE is only Tequila's");
+        var tqset = new Settings();
+        tqset.SetInstalled(game, new InstallRecord(), Larp.TequilaKey);
+        check(!ReferenceEquals(tq.Store(tqset), Larp.VodkaPort.Store(tqset)) && !ReferenceEquals(tq.Store(tqset), vc.Store(tqset)) && tqset.InstalledFor(game, Larp.TequilaKey) is not null
+              && tqset.InstalledFor(game, Larp.VodkaKey) is null && tqset.InstalledFor(game, Larp.VodkaContKey) is null, "Tequila: its choices and installs are its own");
+        var tqsrc = PortSource.Tequila(new Config());
+        check(tqsrc.MirrorOnly && tqsrc.SubDir == "tequila" && tqsrc.ExeName == "tequila.exe" && tqsrc.MirrorPrefix == "tequila-", "Tequila: installs from its own backups");
+        check(ErrorReports.ForPort(Larp.TequilaKey, "AMD Radeon RX 7800 XT 32.0.1", "larp: unhandled exception 0xc0000005", null) is { Code: "tequila_radeon", PortTarget: Larp.SherexKey }
+              && ErrorReports.ForPort(Larp.TequilaKey, "NVIDIA GeForce RTX 4070 32.0.1", "larp: unhandled exception 0xc0000005", null) is null, "Tequila: a crash on a Radeon points to Sherex");
 
         // VODKA RDNA (VGLALALA/vodka-rdna): o VODKA para Radeon, vodka.exe, sem nada da NVIDIA, ray tracing em hardware
         var rd = Larp.Of(Larp.VodkaRdnaKey);

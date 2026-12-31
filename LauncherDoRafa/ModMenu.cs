@@ -108,7 +108,7 @@ public static class ModMenu
     /// Yotikz (15/12/2026): o bin\yotikz.exe da v2.7 importa o d3dcompiler_47.dll e o LoadLibraryExW (conferido no .exe
     /// publicado; nada de carga atrasada) e carrega o jogo como "yotikz-image-&lt;hash&gt;.dll" pelo LoadLibraryExW
     /// (crates/yotikz-loader: prepare.rs e windows.rs). O Yotikz não apaga nada do ambiente, então a LAUNCHERDORAFA_MODS chega.
-    public static readonly string[] Ports = ["nvidia", "amd", "sixmoon", Donnie.Key, Donnie.AmdKey, Darner.Key, "coolfox", "foxhound", "vamd", "mandy", JaxeNvidia.Key, "scarlett", Whiplash.AmdKey, Whiplash.NvidiaKey, Leila.Key, "revictory", OldWolf.Key, Belobug.Key, SandBar.Key, MiniVi.Key, Turing.Key, Larp.Key, Larp.AmdKey, Larp.IceKey, Larp.DilihKey, Larp.VodkaKey, Larp.WhiskeyKey, Larp.VodkaRdnaKey, Larp.KovakKey, Larp.Sixmoon3Key, Larp.AlphaKey, Larp.AlphaAmdKey, Bogdy.Key, Revive.Key, Larp.YotikzKey];
+    public static readonly string[] Ports = ["nvidia", "amd", "sixmoon", Donnie.Key, Donnie.AmdKey, Darner.Key, "coolfox", "foxhound", "vamd", "mandy", JaxeNvidia.Key, "scarlett", Whiplash.AmdKey, Whiplash.NvidiaKey, Leila.Key, "revictory", OldWolf.Key, Belobug.Key, SandBar.Key, MiniVi.Key, Turing.Key, Larp.Key, Larp.AmdKey, Larp.IceKey, Larp.DilihKey, Larp.VodkaKey, Larp.WhiskeyKey, Larp.VodkaContKey, Larp.TequilaKey, Larp.VodkaRdnaKey, Larp.KovakKey, Larp.Sixmoon3Key, Larp.AlphaKey, Larp.AlphaAmdKey, Bogdy.Key, Revive.Key, Larp.YotikzKey];
 
     public static bool Supported(string port) => Ports.Contains(port);
 
@@ -686,7 +686,7 @@ public static class ModMenu
             switch (id)
             {
                 case "kerosene": taken.Add((port == Darner.Key ? "F6" : "F5", "Kerosene")); break;
-                case "protagonist-swap": taken.Add(("F5", "Protagonist Swap")); break;
+                case "protagonist-swap": taken.AddRange([("PageUp", "Protagonist Swap"), ("F5", "Protagonist Swap")]); break;
                 case "vise": taken.AddRange([("F4", "VISE"), ("Insert", "VISE")]); break;
                 case "menyoo": taken.Add(("F7", "Menyoo DX12")); break;
             }
